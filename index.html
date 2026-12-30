@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Solicitação de serviço — SPAT UNIFA</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f2f4f7; color: #16202c; }
+  main { max-width: 26rem; margin: 0 auto; padding: 1.5rem 1rem; }
+  h1 { font-size: 1.3rem; margin: 0 0 .5rem; }
+  p { line-height: 1.45; }
+  input { box-sizing: border-box; width: 100%; font-size: 1.1rem; padding: .8rem; border: 2px solid #8a97a8; border-radius: .5rem; }
+  button { font-size: 1rem; padding: .7rem .9rem; border-radius: .5rem; border: 2px solid #1d4e8f; background: #fff; color: #1d4e8f; }
+  button.principal { width: 100%; margin-top: .8rem; background: #1d4e8f; color: #fff; }
+  .finais { display: flex; gap: .5rem; margin-top: .6rem; flex-wrap: wrap; }
+  .aviso { color: #a11b1b; min-height: 1.4em; }
+  .endereco { font-size: 1.35rem; font-weight: 700; word-break: break-all; background: #fff; border: 2px solid #1d4e8f; border-radius: .5rem; padding: .9rem; text-align: center; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SPAT UNIFA — Solicitação de serviço</h1>
+
+  <form id="passo1" novalidate>
+    <p>Informe seu e-mail. É por ele que você recebe o andamento da solicitação.</p>
+    <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Seu e-mail" placeholder="nome@fab.mil.br">
+    <div class="finais">
+      <button type="button" data-final="fab.mil.br">@fab.mil.br</button>
+      <button type="button" data-final="gmail.com">@gmail.com</button>
+    </div>
+    <p class="aviso" id="aviso" role="alert"></p>
+    <button type="button" id="sugestao" hidden></button>
+    <button class="principal" type="submit">Continuar</button>
+  </form>
+
+  <section id="passo2" hidden>
+    <p>Confira letra por letra. Este é o seu e-mail?</p>
+    <p class="endereco" id="conferir"></p>
+    <button class="principal" type="button" id="sim">Sim, abrir o formulário</button>
+    <button class="principal" type="button" id="nao" style="background:#fff;color:#1d4e8f">Corrigir</button>
+  </section>
+</main>
+
+<script>
+// ===== PREENCHER ANTES DE PUBLICAR (veja o LEIA-ME.md) =====
+const FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdTWT_qkzGSkfvavvKObrrjMZKfI_Hkw_vvTFoSAQTGSx6Cbw/viewform';
+const CAMPO    = 'entry.1894843236';   // campo E-MAIL do formulário
+// ===========================================================
+
+const TROCAS = {
+  'gmail.co': 'gmail.com', 'gmail.con': 'gmail.com', 'gmail.cm': 'gmail.com', 'gmail.com.br': 'gmail.com',
+  'gmial.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gamil.com': 'gmail.com', 'gmal.com': 'gmail.com',
+  'gnail.com': 'gmail.com', 'mail.com': 'gmail.com',
+  'fab.mil': 'fab.mil.br', 'fab.com.br': 'fab.mil.br', 'fab.mil.com': 'fab.mil.br', 'fab.mil.b': 'fab.mil.br',
+  'fab.ml.br': 'fab.mil.br', 'fad.mil.br': 'fab.mil.br', 'fab.mi.br': 'fab.mil.br',
+  'hotmail.con': 'hotmail.com', 'hotmial.com': 'hotmail.com', 'yahoo.con.br': 'yahoo.com.br'
+};
+const FORMATO = /^[a-z0-9_%+-]+(\.[a-z0-9_%+-]+)*@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/;
+
+function analisar(texto) {
+  const email = texto.trim().toLowerCase();
+  if (!FORMATO.test(email)) return { email, erro: 'E-mail incompleto ou com caractere inválido. Exemplo: nome@fab.mil.br' };
+  const [nome, dominio] = email.split('@');
+  return TROCAS[dominio] ? { email, sugestao: nome + '@' + TROCAS[dominio] } : { email };
+}
+
+// true se o domínio não recebe e-mail. Na dúvida (sem rede, demora), não barra.
+async function dominioInexistente(dominio) {
+  try {
+    const r = await fetch('https://dns.google/resolve?type=MX&name=' + encodeURIComponent(dominio), { signal: AbortSignal.timeout(4000) });
+    const j = await r.json();
+    return j.Status === 3 || (j.Status === 0 && !j.Answer);
+  } catch { return false; }
+}
+
+const $ = (id) => document.getElementById(id);
+let insistiu = '';   // endereço que o solicitante confirmou apesar da sugestão
+
+function confirmar(email) {
+  $('conferir').textContent = email;
+  $('passo1').hidden = true;
+  $('passo2').hidden = false;
+}
+
+$('passo1').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const r = analisar($('email').value);
+  $('email').value = r.email;
+  $('sugestao').hidden = true;
+  $('aviso').textContent = r.erro || '';
+  if (r.erro) return;
+  if (r.sugestao && insistiu !== r.email) {
+    insistiu = r.email;
+    $('aviso').textContent = 'Parece haver um erro. Se o seu endereço estiver certo, toque em Continuar de novo.';
+    $('sugestao').textContent = 'Usar ' + r.sugestao;
+    $('sugestao').dataset.email = r.sugestao;
+    $('sugestao').hidden = false;
+    return;
+  }
+  if (await dominioInexistente(r.email.split('@')[1])) {
+    $('aviso').textContent = 'O que vem depois do @ não existe. Confira.';
+    return;
+  }
+  confirmar(r.email);
+});
+
+$('sugestao').addEventListener('click', () => {
+  $('email').value = $('sugestao').dataset.email;
+  $('sugestao').hidden = true;
+  $('aviso').textContent = '';
+  confirmar($('email').value);
+});
+
+document.querySelectorAll('[data-final]').forEach((b) => b.addEventListener('click', () => {
+  $('email').value = $('email').value.split('@')[0].trim() + '@' + b.dataset.final;
+  $('email').focus();
+}));
+
+$('nao').addEventListener('click', () => { $('passo2').hidden = true; $('passo1').hidden = false; $('email').focus(); });
+
+$('sim').addEventListener('click', () => {
+  if (!FORM_URL || !CAMPO) { alert('Página em teste: falta configurar o formulário.'); return; }
+  location.href = FORM_URL + '?usp=pp_url&' + CAMPO + '=' + encodeURIComponent($('conferir').textContent);
+});
+</script>
+</body>
+</html>
