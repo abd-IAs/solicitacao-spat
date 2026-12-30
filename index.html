@@ -26,6 +26,8 @@
   <form id="passo1" novalidate>
     <p>Informe seu e-mail. É por ele que você recebe o andamento da solicitação.</p>
     <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Seu e-mail" placeholder="nome@fab.mil.br">
+    <p><label for="email2">Digite o e-mail de novo (sem copiar e colar):</label></p>
+    <input id="email2" type="email" inputmode="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
     <div class="finais">
       <button type="button" data-final="fab.mil.br">@fab.mil.br</button>
       <button type="button" data-final="gmail.com">@gmail.com</button>
@@ -91,6 +93,10 @@ $('passo1').addEventListener('submit', async (e) => {
   $('sugestao').hidden = true;
   $('aviso').textContent = r.erro || '';
   if (r.erro) return;
+  if ($('email2').value.trim().toLowerCase() !== r.email) {
+    $('aviso').textContent = 'Os dois e-mails estão diferentes. Confira letra por letra.';
+    return;
+  }
   if (r.sugestao && insistiu !== r.email) {
     insistiu = r.email;
     $('aviso').textContent = 'Parece haver um erro. Se o seu endereço estiver certo, toque em Continuar de novo.';
@@ -108,17 +114,22 @@ $('passo1').addEventListener('submit', async (e) => {
 
 $('sugestao').addEventListener('click', () => {
   $('email').value = $('sugestao').dataset.email;
+  $('email2').value = $('sugestao').dataset.email;
   $('sugestao').hidden = true;
   $('aviso').textContent = '';
   confirmar($('email').value);
 });
 
+let campoAtual = $('email');   // os botões @ completam o último campo tocado
+['email', 'email2'].forEach((id) => $(id).addEventListener('focus', () => { campoAtual = $(id); }));
+['paste', 'drop'].forEach((ev) => $('email2').addEventListener(ev, (e) => e.preventDefault()));
+
 document.querySelectorAll('[data-final]').forEach((b) => b.addEventListener('click', () => {
-  $('email').value = $('email').value.split('@')[0].trim() + '@' + b.dataset.final;
-  $('email').focus();
+  campoAtual.value = campoAtual.value.split('@')[0].trim() + '@' + b.dataset.final;
+  campoAtual.focus();
 }));
 
-$('nao').addEventListener('click', () => { $('passo2').hidden = true; $('passo1').hidden = false; $('email').focus(); });
+$('nao').addEventListener('click', () => { $('passo2').hidden = true; $('passo1').hidden = false; $('email2').value = ''; $('email').focus(); });
 
 $('sim').addEventListener('click', () => {
   if (!FORM_URL || !CAMPO) { alert('Página em teste: falta configurar o formulário.'); return; }
